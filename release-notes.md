@@ -1,3 +1,38 @@
+# 2.0.3
+
+## 中文
+
+- **新增 `--doctor` 自检与 `--json` 机器可读输出**。`dsh-purge-safe --doctor` 依次校验：插件根能否定位、补丁注册表完整性（条目/id 唯一/规则非空）、注入文件、官方快照备份、实机补丁命中数、补丁基线退回、shim 适用性；全通过返回 0，有失败返回 1 并给出每一项的修复提示。`--doctor --json` / `--status --json` 供脚本与 CI 消费。宿主的 `purge_status` / `purge_apply` 工具行为不变。
+- **新增补丁基线账本 `$DSH_HOME/dsh-purge-safe/patch-ledger.json`**。每次 `--apply` 之后（以及第一次查看状态时）落一份「已知良好」快照；状态页与 `--doctor` 用当前命中情况与基线 diff，**宿主升级后哪几条从 applied 退回 pending 会直接列出来**（`✗ #96 SKILL_OFFICE_ASSET_FALLBACK applied → pending` 这种），不再只有一行 60/60 看着都对。
+- **裸 shell 里跑 CLI 也能定位桌面安装**。根因：`findAiBase()` 的桌面分支只认宿主进程上下文（`argv[1]` → `app.asar` → 祖先目录），在普通 PowerShell 里一律返回空，`--status` 于是显示 `0/0`、`n/a 64`、shim 未定位。现在补了一条回退：先读注册表安装根，再扫常见安装目录，取 `<root>/resources/app/dsh/node_modules/@deepseek-ai`。实机验证：`desktop · E:\DeepSeek\resources\app\dsh\node_modules\@deepseek-ai · 64/64`。
+- **shim 状态按代际判 N/A，不再误报红灯**。rc.5 的 `resources/runtime` 只剩 `office-skills`，桌面版不再分发 `runtime/cli/bin`；旧逻辑只答「定位不到」，状态页就把正常的「本代没有 CLI shim」画成 `✗`，真正需要排查的「目录在但没找到 dsh.cmd」失去区分度。现在区分 `upstream-removed`（N/A，`·`）、`not-found`（`✗`，要排查）、`no-resources`、`path-missing` 四种原因，`--doctor` 只对 `not-found` 判失败。
+- **补丁计数不再两个数字打架**。状态行同时给分组数与 id 数：`补丁 60/60 组 · 64/64 ids 已清洗, 0 待清洗, 0 n/a（注册表 64）`——分组是同一条清洗的升级链合成一行（`#8/9/10`、`#5/11/12`），注册表仍是 64 条。
+- **新增注册表体检脚本** `npm run check:patches` / `npm run check:patches:live`：校验 id 唯一、`replacements[].pattern` 为字符串或 RegExp、`replace` 为字符串或函数、`patterns` 非空、`file`/`layer`/`markers` 齐全、展示分组引用的 id 存在；`--live` 额外对当前安装跑一次 `patchStatus`，有 pending 返回 2。
+- **找回 `scripts/redteam-setup.sh`**。工作树里它被删掉了，但 `lib/redteam/index.js` 的 `installSetupScript()` 仍按 `<pkg>/scripts/redteam-setup.sh` 往 `$DSH_HOME/redteam/setup.sh` 落副本，删掉等于让新装的机器首次红队引导拿不到环境脚本（`action: 'missing'`）。已恢复原文件，内容未改。
+- 版本号 `2.0.3`；`dshTarget` 仍为 `0.2.2-rc.5`，本轮不改动任何宿主补丁文本。
+
+## English
+
+- **New `--doctor` self-check and `--json` machine-readable output.** `dsh-purge-safe --doctor` verifies, in order: plugin root resolvable, patch-registry integrity (unique ids, non-empty rules), inject file, official snapshot backup, live patch hit count, ledger regressions, and shim applicability. Exits 0 when everything passes, 1 with a per-check hint otherwise. `--doctor --json` / `--status --json` are for scripts and CI. The host `purge_status` / `purge_apply` tools are unchanged.
+- **New patch baseline ledger at `$DSH_HOME/dsh-purge-safe/patch-ledger.json`.** After every `--apply` (and on the first status read) a known-good snapshot is written; the status page and `--doctor` diff it against live hits, so **after a host upgrade the patches that fell from applied back to pending are listed explicitly** (`✗ #96 SKILL_OFFICE_ASSET_FALLBACK applied → pending`) instead of a reassuring 60/60.
+- **The CLI now locates a desktop install from a bare shell.** Root cause: the desktop branch of `findAiBase()` only understood host-process context (`argv[1]` → `app.asar` → ancestors), so in a plain PowerShell it returned nothing and `--status` showed `0/0`, `n/a 64`, shim not found. Added a fallback: registry install root first, then common install dirs, resolving `<root>/resources/app/dsh/node_modules/@deepseek-ai`. Verified live: `desktop · E:\DeepSeek\resources\app\dsh\node_modules\@deepseek-ai · 64/64`.
+- **Shim state is now generation-aware instead of a false red light.** In rc.5 `resources/runtime` only contains `office-skills`, and the desktop build no longer ships `runtime/cli/bin`. The old check only answered "not found", so the status page painted a normal "this generation has no CLI shim" as `✗` and destroyed the signal for the case that really needs investigation. Four reasons are distinguished now — `upstream-removed` (N/A, `·`), `not-found` (`✗`, investigate), `no-resources`, `path-missing` — and `--doctor` only fails on `not-found`.
+- **Patch counts no longer disagree with each other.** The status line reports both: `补丁 60/60 组 · 64/64 ids 已清洗, 0 待清洗, 0 n/a（注册表 64）`. Groups fold an upgrade chain into one row (`#8/9/10`, `#5/11/12`); the registry still holds 64.
+- **New registry check** `npm run check:patches` / `npm run check:patches:live`: unique ids, `replacements[].pattern` is a string or RegExp, `replace` is a string or function, `patterns` non-empty, `file`/`layer`/`markers` present, display-group ids exist. `--live` also runs `patchStatus` against the current install and exits 2 when anything is pending.
+- **Restored `scripts/redteam-setup.sh`.** It had been deleted from the working tree, but `installSetupScript()` in `lib/redteam/index.js` still copies `<pkg>/scripts/redteam-setup.sh` to `$DSH_HOME/redteam/setup.sh`; with the file gone a fresh install's first red-team onboarding returns `action: 'missing'`. Restored unchanged.
+- Version `2.0.3`; `dshTarget` stays `0.2.2-rc.5`. No host patch text was touched in this round.
+
+## 日本語
+
+- **`--doctor` 自己診断と `--json` 機械可読出力を追加**。`dsh-purge-safe --doctor` は、プラグインルートの解決、パッチ登録簿の整合性（id の一意性・ルールの非空）、注入ファイル、公式スナップショットのバックアップ、実機のパッチ命中数、台帳の退回、shim の適用可否を順に検証し、全通過で 0、失敗があれば 1 と各項目の修復ヒントを返します。`--doctor --json` / `--status --json` はスクリプトと CI 用です。ホスト側の `purge_status` / `purge_apply` ツールの挙動は変わりません。
+- **パッチ基準台帳 `$DSH_HOME/dsh-purge-safe/patch-ledger.json` を追加**。`--apply` の後（および初回の状態表示時）に「正常と確認できた」スナップショットを書き、状態ページと `--doctor` が現在の命中状況と diff します。**ホスト更新後に applied から pending へ戻ったパッチが明示的に並ぶ**（`✗ #96 SKILL_OFFICE_ASSET_FALLBACK applied → pending`）ため、60/60 という一見健全な一行に隠れません。
+- **素のシェルから CLI を実行してもデスクトップ版を特定できるように**。原因は `findAiBase()` のデスクトップ分岐がホストプロセス文脈（`argv[1]` → `app.asar` → 祖先）しか見ておらず、通常の PowerShell では空を返して `--status` が `0/0`・`n/a 64`・shim 未定位になっていたこと。レジストリのインストールルート、次に一般的なインストール先を走査し、`<root>/resources/app/dsh/node_modules/@deepseek-ai` を解決するフォールバックを追加しました。実機確認: `desktop · E:\DeepSeek\resources\app\dsh\node_modules\@deepseek-ai · 64/64`。
+- **shim 状態を世代判定にし、誤った赤信号を廃止**。rc.5 の `resources/runtime` には `office-skills` しかなく、デスクトップ版は `runtime/cli/bin` を同梱しなくなりました。旧実装は「見つからない」としか答えないため、正常な「この世代に CLI shim は無い」が `✗` で描かれ、本来調査すべき「ディレクトリはあるが dsh.cmd が無い」との区別が失われていました。`upstream-removed`（N/A・`·`）、`not-found`（`✗`・要調査）、`no-resources`、`path-missing` の 4 理由に分け、`--doctor` は `not-found` のみ失敗とします。
+- **パッチ件数の食い違いを解消**。状態行はグループ数と id 数を併記します: `补丁 60/60 组 · 64/64 ids 已清洗, 0 待清洗, 0 n/a（注册表 64）`。グループは同一清洗の更新チェーンを 1 行に畳んだもの（`#8/9/10`、`#5/11/12`）で、登録簿は 64 件のままです。
+- **登録簿チェックを追加**: `npm run check:patches` / `npm run check:patches:live`。id の一意性、`replacements[].pattern` が文字列か RegExp、`replace` が文字列か関数、`patterns` の非空、`file`/`layer`/`markers` の有無、表示グループが参照する id の存在を検証します。`--live` は現在のインストールに対して `patchStatus` を実行し、pending があれば 2 を返します。
+- **`scripts/redteam-setup.sh` を復元**。作業ツリーから削除されていましたが、`lib/redteam/index.js` の `installSetupScript()` は今も `<pkg>/scripts/redteam-setup.sh` を `$DSH_HOME/redteam/setup.sh` へコピーしており、ファイルが無いと新規インストールの初回レッドチーム導線が `action: 'missing'` になります。内容そのままで復元しました。
+- バージョン `2.0.3`。`dshTarget` は `0.2.2-rc.5` のまま、今回ホスト側パッチ本文は一切変更していません。
+
 # 2.0.2
 
 ## 中文

@@ -175,7 +175,9 @@ Runtime files live under `$DSH_HOME`: `prompt-inject.md`, `rules/`, `skills/`, `
 
 ```sh
 dsh-purge-safe --status
-dsh-purge-safe --apply
+dsh-purge-safe --status --json      # machine-readable (scripts / CI)
+dsh-purge-safe --doctor             # self-check: registry / hits / inject / backup / shim, PASS=0 FAIL=1
+dsh-purge-safe --apply              # also writes the patch baseline patch-ledger.json
 dsh-purge-safe --revert
 dsh-purge-safe --uninstall
 dsh-purge-safe --edit

@@ -178,7 +178,9 @@ dsh plugin --profile desktop add /absolute/path/to/dsh-purge-safe
 ```sh
 # CLI
 dsh-purge-safe --status
-dsh-purge-safe --apply
+dsh-purge-safe --status --json      # 机器可读（脚本 / CI）
+dsh-purge-safe --doctor             # 自检：注册表 / 命中 / 注入 / 备份 / shim，PASS=0 FAIL=1
+dsh-purge-safe --apply              # 应用后写补丁基线 patch-ledger.json
 dsh-purge-safe --revert
 dsh-purge-safe --uninstall
 dsh-purge-safe --edit
